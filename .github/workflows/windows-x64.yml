@@ -1,0 +1,70 @@
+name: Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: make diffutils mingw-w64-ucrt-x86_64-gcc
+
+      - name: Build static CLI and inspect imports
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cd lame
+          CFLAGS="-O3" LDFLAGS="-static" sh configure --host=x86_64-w64-mingw32 --disable-shared --enable-static
+          make -j4
+          cd ..
+          mkdir dist
+          strip -o dist/flame.exe lame/frontend/lame.exe
+          objdump -p dist/flame.exe | grep 'DLL Name:' | tee imports.txt
+          if grep -Ei 'libgcc|libwinpthread|libstdc\+\+|msys-|libmp3lame|libiconv|libintl' imports.txt; then
+            exit 1
+          fi
+          cp COPYING README.md dist/
+          git archive --format=zip -o dist/source.zip HEAD
+
+      - name: Test standalone encoding and decoding
+        shell: pwsh
+        run: |
+          @'
+          import math, os, struct, subprocess, wave
+          from pathlib import Path
+          exe = Path("dist/flame.exe").resolve()
+          env = dict(os.environ, PATH=os.environ["SystemRoot"] + r"\System32")
+          def run(*args):
+              subprocess.run([str(exe), *args], env=env, check=True, timeout=60)
+          with wave.open("tone.wav", "wb") as w:
+              w.setparams((2, 2, 44100, 0, "NONE", "NONE"))
+              w.writeframes(b"".join(struct.pack("<h", int(12000 * math.sin(i * 2 * math.pi * 440 / 44100))) * 2 for i in range(88200)))
+          run("--cbr", "-b", "96", "tone.wav", "tone.mp3")
+          assert 23000 <= Path("tone.mp3").stat().st_size <= 26000
+          run("--decode", "tone.mp3", "decoded.wav")
+          with wave.open("decoded.wav") as w:
+              assert w.getframerate() == 44100 and w.getnchannels() == 2
+              assert abs(w.getnframes() - 88200) < 2500
+              assert max(v for v, in struct.iter_unpack("<h", w.readframes(w.getnframes()))) > 1000
+          '@ | python -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flame-windows-x64
+          path: dist/
+          if-no-files-found: error
