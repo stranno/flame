@@ -31,7 +31,7 @@ jobs:
           CFLAGS="-O3" LDFLAGS="-static" sh configure --host=x86_64-w64-mingw32 --disable-shared --enable-static
           # Libtool needs -all-static to link external libraries statically.
           sed -i '/^LDFLAGS =/s/$/ -all-static/' frontend/Makefile
-          make -j4
+          make -j4 LIBS="-lshlwapi"
           cd ..
           mkdir dist
           strip -o dist/flame.exe lame/frontend/lame.exe
