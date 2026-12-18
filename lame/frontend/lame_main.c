@@ -912,6 +912,9 @@ lame_encoder(lame_global_flags * gf, audio_reader * reader, FILE * outf, int nog
  *                       receive the output file names of --nogap.
  * @return the exit status of lame_main().
  */
+#ifdef FLAME_FLAC_TAGS
+#include "flac_tags.h"
+#endif
 static int
 run_command_line(lame_t gf, int argc, char **argv, char **nogap_inPath, char **nogap_outPath)
 {
@@ -937,6 +940,11 @@ run_command_line(lame_t gf, int argc, char **argv, char **nogap_inPath, char **n
     if (ret < 0) {
         return ret == -2 ? 0 : 1;
     }
+#ifdef FLAME_FLAC_TAGS
+    /* FLAME 2026-12-18: import after parsing so CLI values win. */
+    if (max_nogap <= 0 && !lame_get_decode_only(gf))
+        flac_import(gf, inPath);
+#endif
     if (frontend_config.ui_config.update_interval < 0.)
         frontend_config.ui_config.update_interval = 2.;
 

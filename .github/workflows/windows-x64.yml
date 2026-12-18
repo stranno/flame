@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           cd lame
-          CFLAGS="-O3" LDFLAGS="-static" sh configure --host=x86_64-w64-mingw32 --disable-shared --enable-static --with-fileio=sndfile
+          CFLAGS="-O3 -DFLAME_FLAC_TAGS -DFLAC__NO_DLL" LDFLAGS="-static" sh configure --host=x86_64-w64-mingw32 --disable-shared --enable-static --with-fileio=sndfile
           grep -q "^#define LIBSNDFILE 1" config.h
           # Libtool needs -all-static to link external libraries statically.
           sed -i '/^LDFLAGS =/s/$/ -all-static/' frontend/Makefile
@@ -86,6 +86,11 @@ jobs:
             test "$(wc -c < actual.mp3)" -gt 39000
             cmp reference.mp3 actual.mp3
           done
+      - name: Check ID3 metadata, artwork, LRC and CLI overrides
+        run: |
+          python -m pip install mutagen==1.47.0
+          python -X utf8 tests/flac_metadata.py
+
       - uses: actions/upload-artifact@v6
         with:
           name: flame-windows-x64

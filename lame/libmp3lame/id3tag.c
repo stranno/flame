@@ -1926,7 +1926,7 @@ enum frame_kind {
 static enum frame_kind
 frame_kind(FrameDataNode const *node)
 {
-    if (node->fid == ID_COMMENT || node->fid == ID_USER) {
+    if (node->fid == ID_COMMENT || node->fid == ID_USLT || node->fid == ID_USER) {
         return FRAME_KIND_COMMENT;
     }
     if (isFrameIdMatching(node->fid, FRAME_ID('W',0,0,0))) {
@@ -2166,8 +2166,12 @@ set_frame_apic(unsigned char *frame, const char *mimetype, const unsigned char *
             *frame++ = *mimetype++;
         }
         *frame++ = 0;
-        /* set picture type to 0 */
+        /* FLAME 2026-12-18: the CLI stores one cover. */
+#ifdef FLAME_FLAC_TAGS
+        *frame++ = 3;
+#else
         *frame++ = 0;
+#endif
         /* empty description field */
         *frame++ = 0;
         /* copy the image data */
@@ -2625,3 +2629,29 @@ id3tag_write_v1(lame_t gfp)
     }
     return (int) n;     /* ok, tag has fixed size of 128 bytes, well below 2GB */
 }
+
+#ifdef FLAME_FLAC_TAGS
+/* FLAME 2026-12-18: fill missing CLI frames without replacing explicit tags. */
+int flame_tag_missing(lame_t gf, const char *id)
+{
+    id3tag_spec *tag = &gf->internal_flags->tag_spec;
+    if (tag->flags & V1_ONLY_FLAG) return 0;
+    if (!id) return 1;
+    if (!strcmp(id,"APIC")) return !tag->albumart;
+    if (!strcmp(id,"TXXX")) return 1;
+    if (!strcmp(id,"TDRC") && findNode(tag, ID_YEAR, NULL)) return 0;
+    return !findNode(tag, toID3v2TagId(id), NULL);
+}
+
+int flame_tag_text(lame_t gf, const char *id, const char *desc, const char *value)
+{
+    uint32_t fid = toID3v2TagId(id);
+    if (fid == ID_TXXX) {
+        FrameDataNode *n = NULL;
+        while ((n = findNode(&gf->internal_flags->tag_spec, fid, n)) != NULL)
+            if (isSameDescriptor(n, desc)) return 0;
+    }
+    id3tag_add_v2_4_UTF8(gf);
+    return id3v2_add_utf8(gf, fid, "und", desc, value);
+}
+#endif
