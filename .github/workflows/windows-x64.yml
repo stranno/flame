@@ -21,25 +21,31 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-mpg123 mingw-w64-ucrt-x86_64-pkgconf git
+          install: make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-mpg123 mingw-w64-ucrt-x86_64-pkgconf git mingw-w64-ucrt-x86_64-libsndfile mingw-w64-ucrt-x86_64-flac
 
       - name: Build static CLI and inspect imports
         shell: msys2 {0}
         run: |
           set -euo pipefail
           cd lame
-          CFLAGS="-O3" LDFLAGS="-static" sh configure --host=x86_64-w64-mingw32 --disable-shared --enable-static
+          CFLAGS="-O3" LDFLAGS="-static" sh configure --host=x86_64-w64-mingw32 --disable-shared --enable-static --with-fileio=sndfile
+          grep -q "^#define LIBSNDFILE 1" config.h
           # Libtool needs -all-static to link external libraries statically.
           sed -i '/^LDFLAGS =/s/$/ -all-static/' frontend/Makefile
-          make -j4 LIBS="-lshlwapi"
+          make -j4 LIBS="$(pkg-config --static --libs sndfile) -lshlwapi"
           cd ..
           mkdir dist
           strip -o dist/flame.exe lame/frontend/lame.exe
           objdump -p dist/flame.exe | grep 'DLL Name:' | tee imports.txt
-          if grep -Ei 'libgcc|libwinpthread|libstdc\+\+|msys-|libmp3lame|libmpg123|libiconv|libintl' imports.txt; then
+          if grep -Ei 'sndfile|flac|libogg|libvorbis|libopus|libgcc|libwinpthread|libstdc\+\+|msys-|libmp3lame|libmpg123|libiconv|libintl' imports.txt; then
             exit 1
           fi
           cp COPYING README.md dist/
+          for pkg in libsndfile flac libogg libvorbis opus mpg123 libiconv; do
+            if test -d "/ucrt64/share/licenses/$pkg"; then
+              cp -r "/ucrt64/share/licenses/$pkg" "dist/license-$pkg"
+            fi
+          done
           git archive --format=zip -o dist/source.zip HEAD
 
       - name: Test standalone encoding and decoding
@@ -55,6 +61,10 @@ jobs:
           with wave.open("tone.wav", "wb") as w:
               w.setparams((2, 2, 44100, 0, "NONE", "NONE"))
               w.writeframes(b"".join(struct.pack("<h", int(12000 * math.sin(i * 2 * math.pi * 440 / 44100))) * 2 for i in range(88200)))
+          for width, rate in [(2, 44100), (3, 48000)]:
+              with wave.open(f"Track {width*8}.wav", "wb") as w:
+                  w.setparams((2, width, rate, 0, "NONE", "NONE"))
+                  w.writeframes(b"".join(int((1 << (width*8-2))*math.sin(i*2*math.pi*freq/rate)).to_bytes(width, "little", signed=True) for i in range(rate*2) for freq in (440, 660)))
           run("--cbr", "-b", "96", "tone.wav", "tone.mp3")
           assert 23000 <= Path("tone.mp3").stat().st_size <= 26000
           run("--decode", "tone.mp3", "decoded.wav")
@@ -65,6 +75,17 @@ jobs:
           '@ | python -
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: Verify native FLAC input against PCM at 160 kbps
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          for bits in 16 24; do
+            flac --silent -f -o "Track $bits.flac" "Track $bits.wav"
+            ./dist/flame.exe --cbr -b 160 "Track $bits.wav" reference.mp3
+            ./dist/flame.exe --cbr -b 160 "Track $bits.flac" actual.mp3
+            test "$(wc -c < actual.mp3)" -gt 39000
+            cmp reference.mp3 actual.mp3
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: flame-windows-x64
