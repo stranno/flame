@@ -13,7 +13,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
 
@@ -21,7 +21,7 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: make diffutils mingw-w64-ucrt-x86_64-gcc
+          install: make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-mpg123 mingw-w64-ucrt-x86_64-pkgconf git
 
       - name: Build static CLI and inspect imports
         shell: msys2 {0}
@@ -34,7 +34,7 @@ jobs:
           mkdir dist
           strip -o dist/flame.exe lame/frontend/lame.exe
           objdump -p dist/flame.exe | grep 'DLL Name:' | tee imports.txt
-          if grep -Ei 'libgcc|libwinpthread|libstdc\+\+|msys-|libmp3lame|libiconv|libintl' imports.txt; then
+          if grep -Ei 'libgcc|libwinpthread|libstdc\+\+|msys-|libmp3lame|libmpg123|libiconv|libintl' imports.txt; then
             exit 1
           fi
           cp COPYING README.md dist/
@@ -63,7 +63,7 @@ jobs:
           '@ | python -
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: flame-windows-x64
           path: dist/
