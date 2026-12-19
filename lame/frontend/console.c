@@ -44,6 +44,7 @@ char   *strchr(), *strrchr();
 
 #if defined(_WIN32)  &&  !defined(__CYGWIN__)
 # include <windows.h>
+# include <io.h>
 #endif
 
 
@@ -182,6 +183,29 @@ frontend_console_print(const char *format, va_list ap, enum ConsoleEnum e)
 {
     FILE    *fp = frontend_console_file_handle(e);
 
+#if defined(_WIN32) && defined(__MINGW32__)
+    /* FLAME 2026-12-19: write UTF-16 to a real console, UTF-8 to pipes. */
+    if (fp && _isatty(_fileno(fp))) {
+        HANDLE handle = (HANDLE)_get_osfhandle(_fileno(fp));
+        DWORD mode, written;
+        if (GetConsoleMode(handle, &mode)) {
+            char buf[4096];
+            va_list copy;
+            int n;
+            va_copy(copy, ap);
+            n = vsnprintf(buf, sizeof(buf), format, copy);
+            va_end(copy);
+            if (n >= 0 && (size_t)n < sizeof(buf)) {
+                wchar_t *wide = utf8ToUnicode(buf);
+                if (wide) {
+                    int ok = WriteConsoleW(handle, wide, (DWORD)wcslen(wide), &written, NULL);
+                    free(wide);
+                    if (ok) return n;
+                }
+            }
+        }
+    }
+#endif
     if (fp != NULL)
         return vfprintf(fp, format, ap);
     return 0;

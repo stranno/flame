@@ -1558,12 +1558,14 @@ open_snd_file(audio_reader * reader, lame_t gfp, char const *inPath)
     SF_INFO gs_wfInfo;
 
     {
-#if defined( _WIN32 ) && !defined(__MINGW32__)
+#if defined(_WIN32)
+        /* FLAME 2026-12-19: MinGW wmain also supplies UTF-8 paths. */
         wchar_t *file_name = utf8ToUnicode(lpszFileName);
+        if (!file_name) return NULL;
 #endif
         /* Try to open the sound file */
         memset(&gs_wfInfo, 0, sizeof(gs_wfInfo));
-#if defined( _WIN32 ) && !defined(__MINGW32__)
+#if defined(_WIN32)
         gs_pSndFileIn = sf_wchar_open(file_name, SFM_READ, &gs_wfInfo);
 #else
         gs_pSndFileIn = sf_open(lpszFileName, SFM_READ, &gs_wfInfo);
@@ -1582,7 +1584,7 @@ open_snd_file(audio_reader * reader, lame_t gfp, char const *inPath)
             if (frontend_config.raw_pcm.in_signed == 0
                 && frontend_config.raw_pcm.in_bitwidth != 8) {
                 error_printf("Unsigned input only supported with bitwidth 8\n");
-#if defined( _WIN32 ) && !defined(__MINGW32__)
+#if defined(_WIN32)
                 free(file_name);
 #endif
                 return 0;
@@ -1616,13 +1618,13 @@ open_snd_file(audio_reader * reader, lame_t gfp, char const *inPath)
             default:
                 break;
             }
-#if defined( _WIN32 ) && !defined(__MINGW32__)
+#if defined(_WIN32)
             gs_pSndFileIn = sf_wchar_open(file_name, SFM_READ, &gs_wfInfo);
 #else
             gs_pSndFileIn = sf_open(lpszFileName, SFM_READ, &gs_wfInfo);
 #endif
         }
-#if defined( _WIN32 ) && !defined(__MINGW32__)
+#if defined(_WIN32)
         free(file_name);
 #endif
 

@@ -131,16 +131,24 @@ void
 dosToLongFileName(char *filename)
 {
     const size_t MSIZE = PATH_MAX + 1 - 4; /*  we wanna add ".mp3" later */
-    WIN32_FIND_DATAA lpFindFileData;
-    HANDLE  h = FindFirstFileA(filename, &lpFindFileData);
+    /* FLAME 2026-12-19: preserve UTF-8 through DOS name expansion. */
+    WIN32_FIND_DATAW data;
+    wchar_t *wide = utf8ToUnicode(filename);
+    HANDLE h;
+    if (!wide) return;
+    h = FindFirstFileW(wide, &data);
+    free(wide);
     if (h != INVALID_HANDLE_VALUE) {
         char   *q, *p, *name;
-        size_t  namelen, prefix;
+        char leaf[4 * MAX_PATH];
+        size_t namelen, prefix;
 
         FindClose(h);
-        namelen = lame_strnlen(lpFindFileData.cFileName, sizeof(lpFindFileData.cFileName));
-        if (namelen == 0 || namelen >= sizeof(lpFindFileData.cFileName))
-            return;             /* empty, or not terminated within the field */
+        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, data.cFileName,
+                                 -1, leaf, sizeof(leaf), NULL, NULL))
+            return;
+        namelen = strlen(leaf);
+        if (!namelen) return;
 
         /* Locate the last path separator. Either form may be absent, so the
            two candidates are compared only when both exist. */
@@ -157,7 +165,7 @@ dosToLongFileName(char *filename)
         prefix = (size_t) (name - filename);
         if (prefix >= MSIZE || namelen >= MSIZE - prefix)
             return;
-        snprintf(name, MSIZE - prefix, "%.*s", (int) namelen, lpFindFileData.cFileName);
+        snprintf(name, MSIZE - prefix, "%.*s", (int) namelen, leaf);
     }
 }
 

@@ -39,3 +39,23 @@ assert tags.getall("COMM")[0].text == ["Texto ü"]
 cover, = tags.getall("APIC")
 assert cover.type == 3 and cover.data == png and cover.mime == "image/png"
 assert str(encode("--tt", "Override")["TIT2"]) == "Override"
+
+# Exercise Windows wide paths from a Unicode process, including redirected logs.
+folder = Path("Música de Ángel – León 東京")
+folder.mkdir(exist_ok=True)
+src = source.rename(folder / "01 - Mañana, pingüino y café (áéíóú).flac")
+dst = folder / "Canción española – 東京.mp3"
+result = subprocess.run(["dist/flame.exe", "--cbr", "-b", "160", "--tt",
+                         "Árbol, corazón y ñ", str(src), str(dst)],
+                        capture_output=True, check=True, timeout=60)
+assert src.name.encode() in result.stderr and dst.name.encode() in result.stderr
+unicode_tags = ID3(dst)
+assert str(unicode_tags["TIT2"]) == "Árbol, corazón y ñ"
+assert str(unicode_tags["TPE1"]) == "Música"
+assert unicode_tags.getall("APIC")[0].data == png
+assert unicode_tags.getall("USLT")[0].text == lyrics
+decoded = folder / "Prueba de decodificación.wav"
+subprocess.run(["dist/flame.exe", "--decode", str(dst), str(decoded)], check=True)
+assert decoded.stat().st_size > 300000
+subprocess.run(["dist/flame.exe", "--cbr", "-b", "160", str(decoded),
+                str(folder / "Última canción.mp3")], check=True)
