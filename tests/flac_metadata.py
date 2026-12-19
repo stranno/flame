@@ -59,3 +59,38 @@ subprocess.run(["dist/flame.exe", "--decode", str(dst), str(decoded)], check=Tru
 assert decoded.stat().st_size > 300000
 subprocess.run(["dist/flame.exe", "--cbr", "-b", "160", str(decoded),
                 str(folder / "Última canción.mp3")], check=True)
+
+# Simulate Explorer dropping two files, then a mixed batch with a bad input.
+def drop(*paths, expected=0):
+    proc = subprocess.run(["dist/flame.exe", *[str(p.resolve()) for p in paths]],
+                          timeout=90)
+    assert proc.returncode == expected, proc.returncode
+
+other = Path("Otra carpeta")
+other.mkdir()
+second = other / "02 - Sol & mar 100%.FLAC"
+second.write_bytes(src.read_bytes())
+song = FLAC(second)
+song["title"] = "Segunda canción"
+song.clear_pictures()
+song.save()
+original = second.read_bytes()
+drop(src, second)
+assert second.read_bytes() == original
+first_mp3 = src.with_suffix(".mp3")
+second_mp3 = second.with_suffix(".mp3")
+assert str(ID3(first_mp3)["TIT2"]) == "Canción 東京"
+assert ID3(first_mp3).getall("APIC")[0].data == png
+assert str(ID3(second_mp3)["TIT2"]) == "Segunda canción"
+assert not ID3(second_mp3).getall("APIC")
+first_mp3.write_bytes(b"keep existing output")
+bad = other / "broken.flac"
+bad.write_bytes(b"not audio")
+drop(src, bad, decoded, expected=1)
+assert first_mp3.read_bytes() == b"keep existing output"
+assert decoded.with_suffix(".mp3").stat().st_size > 10000
+assert not bad.with_suffix(".mp3").exists()
+assert not list(other.glob("flm*.tmp"))
+explicit = other / "explicit.mp3"
+drop(src, explicit)
+assert str(ID3(explicit)["TIT2"]) == "Canción 東京"

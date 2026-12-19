@@ -404,11 +404,19 @@ void setDebugMode()
 }
 #endif
 
+#include "windows_batch.h"
+
 int wmain(int argc, wchar_t* argv[])
 {
 #if !defined(__MINGW32__)
   setDebugMode();
 #endif
+  /* FLAME 2026-12-19: preserve single-file defaults in each batch child. */
+  if (argc == 4 && !wcscmp(argv[1], L"--batch-item")) {
+    wchar_t *item[] = { argv[0], argv[2], argv[3], NULL };
+    return c_main_from_unicode_argv(3, item);
+  }
+  if (is_batch(argc, argv)) return run_batch(argc, argv);
   return c_main_from_unicode_argv(argc, argv);
 }
 
